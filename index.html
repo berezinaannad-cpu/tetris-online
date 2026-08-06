@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Простой Тетрис</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: Arial, sans-serif;
+      color: white;
+      background: #101425;
+    }
+
+    .game { text-align: center; }
+    h1 { margin: 0 0 10px; }
+    .score { margin-bottom: 10px; font-size: 20px; }
+
+    canvas {
+      display: block;
+      width: min(300px, 82vw);
+      height: auto;
+      margin: auto;
+      background: #090b14;
+      border: 4px solid #596080;
+      border-radius: 6px;
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    button {
+      width: 58px;
+      height: 48px;
+      border: 0;
+      border-radius: 8px;
+      color: white;
+      background: #394264;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    button:active { background: #58658f; }
+    .help { margin: 12px 10px 0; color: #bfc5dc; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <h1>Тетрис</h1>
+    <div class="score">Счёт: <strong id="score">0</strong></div>
+    <canvas id="board" width="300" height="600"></canvas>
+
+    <div class="buttons">
+      <button data-action="left" aria-label="Влево">←</button>
+      <button data-action="rotate" aria-label="Повернуть">↻</button>
+      <button data-action="right" aria-label="Вправо">→</button>
+      <button data-action="down" aria-label="Вниз">↓</button>
+    </div>
+
+    <p class="help">Стрелки — движение, ↑ — поворот, пробел — быстро вниз</p>
+  </main>
+
+  <script>
+    // Размер игрового поля: 10 клеток в ширину и 20 в высоту.
+    const COLS = 10;
+    const ROWS = 20;
+    const CELL = 30;
+
+    const canvas = document.querySelector('#board');
+    const ctx = canvas.getContext('2d');
+    const scoreText = document.querySelector('#score');
+
+    const colors = [
+      null, '#d65cff', '#ffd84d', '#ff9f43', '#4d88ff',
+      '#4de1ff', '#60db72', '#ff5f68'
+    ];
+
+    const shapes = [
+      [[1, 1, 1], [0, 1, 0]],       // T
+      [[2, 2], [2, 2]],             // O
+      [[3, 0], [3, 0], [3, 3]],     // L
+      [[0, 4], [0, 4], [4, 4]],     // J
+      [[5, 5, 5, 5]],               // I
+      [[0, 6, 6], [6, 6, 0]],       // S
+      [[7, 7, 0], [0, 7, 7]]        // Z
+    ];
+
+    let field = emptyField();
+    let piece;
+    let score = 0;
+    let lastDrop = 0;
+
+    function emptyField() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    }
+
+    function newPiece() {
+      const shape = shapes[Math.floor(Math.random() * shapes.length)];
+      piece = {
+        shape: shape.map(row => [...row]),
+        x: Math.floor((COLS - shape[0].length) / 2),
+        y: 0
+      };
+
+      // Если новой фигуре нет места — начинаем заново.
+      if (hitsSomething()) {
+        field = emptyField();
+        score = 0;
+        scoreText.textContent = score;
+      }
+    }
+
+    function hitsSomething() {
+      return piece.shape.some((row, y) => row.some((value, x) => {
+        if (!value) return false;
+        const newX = piece.x + x;
+        const newY = piece.y + y;
+        return newX < 0 || newX >= COLS || newY >= ROWS ||
+          (newY >= 0 && field[newY][newX]);
+      }));
+    }
+
+    function move(dx, dy) {
+      piece.x += dx;
+      piece.y += dy;
+      if (hitsSomething()) {
+        piece.x -= dx;
+        piece.y -= dy;
+        return false;
+      }
+      return true;
+    }
+
+    function rotate() {
+      const oldShape = piece.shape;
+      piece.shape = oldShape[0].map((_, x) => oldShape.map(row => row[x]).reverse());
+      if (hitsSomething()) piece.shape = oldShape;
+    }
+
+    function drop() {
+      if (move(0, 1)) return;
+
+      piece.shape.forEach((row, y) => row.forEach((value, x) => {
+        if (value) field[piece.y + y][piece.x + x] = value;
+      }));
+
+      clearLines();
+      newPiece();
+    }
+
+    function clearLines() {
+      let lines = 0;
+      field = field.filter(row => {
+        if (row.every(Boolean)) {
+          lines++;
+          return false;
+        }
+        return true;
+      });
+
+      while (field.length < ROWS) field.unshift(Array(COLS).fill(0));
+      score += lines * lines * 100;
+      scoreText.textContent = score;
+    }
+
+    function hardDrop() {
+      while (move(0, 1)) {}
+      drop();
+    }
+
+    function drawCell(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+      ctx.strokeStyle = 'rgba(255,255,255,.18)';
+      ctx.strokeRect(x * CELL, y * CELL, CELL, CELL);
+    }
+
+    function draw() {
+      ctx.fillStyle = '#090b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      field.forEach((row, y) => row.forEach((value, x) => {
+        if (value) drawCell(x, y, colors[value]);
+      }));
+
+      piece.shape.forEach((row, y) => row.forEach((value, x) => {
+        if (value) drawCell(piece.x + x, piece.y + y, colors[value]);
+      }));
+    }
+
+    function gameLoop(time = 0) {
+      if (time - lastDrop > 700) {
+        drop();
+        lastDrop = time;
+      }
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function action(name) {
+      if (name === 'left') move(-1, 0);
+      if (name === 'right') move(1, 0);
+      if (name === 'down') drop();
+      if (name === 'rotate') rotate();
+    }
+
+    document.addEventListener('keydown', event => {
+      const keys = {
+        ArrowLeft: 'left', ArrowRight: 'right',
+        ArrowDown: 'down', ArrowUp: 'rotate'
+      };
+      if (keys[event.key]) {
+        event.preventDefault();
+        action(keys[event.key]);
+      }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        hardDrop();
+      }
+    });
+
+    document.querySelectorAll('button').forEach(button => {
+      button.addEventListener('click', () => action(button.dataset.action));
+    });
+
+    newPiece();
+    gameLoop();
+  </script>
+</body>
+</html>
+
